@@ -103,12 +103,12 @@ const VideoPage = ({ params }: { params: Promise<Params> }) => {
         {/* Player */}
         <div className={
           isMobile
-            ? undefined
+            ? classes.playerColumnMobile
             : (!data.chat_path && !notesPanelOpen ? classes.leftColumnNoChat : classes.leftColumn)
         }>
           <div className={
             isMobile
-              ? undefined
+              ? classes.videoPlayerMobile
               : (videoTheaterMode || fullscreen ? classes.videoPlayerTheaterMode : classes.videoPlayer)
           }>
             {isArchiveActive(data.status) && !data.live_preview_available ? (

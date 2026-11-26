@@ -30,8 +30,8 @@ const ProfilePage = () => {
     setShowChatTimestamps,
     autoplayVideo,
     setAutoplayVideo,
-    skipIntroSeconds,
-    setSkipIntroSeconds
+    skipIntroFallbackSeconds,
+    setSkipIntroFallbackSeconds
   } = useSettingsStore();
 
   const toggleSmoothScroll = () => {
@@ -125,10 +125,10 @@ const ProfilePage = () => {
                 my={5}
               />
               <NumberInput
-                label={t('settings.skipIntroSeconds')}
-                description={t('settings.skipIntroSecondsDescription')}
-                value={skipIntroSeconds}
-                onChange={(value) => setSkipIntroSeconds(typeof value === 'number' ? value : parseInt(value, 10) || 0)}
+                label={t('settings.skipIntroFallbackSeconds')}
+                description={t('settings.skipIntroFallbackSecondsDescription')}
+                value={skipIntroFallbackSeconds}
+                onChange={(value) => setSkipIntroFallbackSeconds(typeof value === 'number' ? value : parseInt(value, 10) || 0)}
                 min={0}
                 max={3600}
                 step={15}

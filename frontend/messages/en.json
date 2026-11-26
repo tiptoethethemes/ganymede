@@ -106,8 +106,8 @@
       "showProcessingVideosDescription": "Display processing videos in the 'Recently Archived' videos section on the home page.",
       "autoplayVideo": "Autoplay videos",
       "autoplayVideoDescription": "Automatically start playing videos when they are loaded.",
-      "skipIntroSeconds": "Skip intro length (seconds)",
-      "skipIntroSecondsDescription": "Show a Skip intro button that jumps to this point in a video. Set to 0 to hide it."
+      "skipIntroFallbackSeconds": "Skip intro fallback (seconds)",
+      "skipIntroFallbackSecondsDescription": "Skip intro normally jumps to where the streamer starts talking. For videos that haven't been analyzed yet, or where no talking was found, jump this far instead. Set to 0 to hide the button for those videos."
     },
     "changePassword": {
       "title": "Change Password",

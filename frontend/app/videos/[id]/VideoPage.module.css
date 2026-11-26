@@ -66,3 +66,54 @@
   overflow-y: auto;
   max-height: 100%;
 }
+
+.playerColumnMobile {
+  min-width: 0;
+}
+
+/* Phone in landscape: the row layout used to let the player column shrink
+   to zero width, so the video vanished while audio kept playing. Give the
+   player the remaining width, cap it to the screen height, and keep chat
+   as a narrow column beside it. */
+@media (min-aspect-ratio: 1/1) {
+  .containerMobile {
+    flex-direction: row;
+    align-items: stretch;
+    height: calc(100dvh - rem(56px));
+    max-height: calc(100dvh - rem(56px));
+  }
+
+  .playerColumnMobile {
+    flex: 1 1 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: black;
+  }
+
+  .videoPlayerMobile {
+    width: 100%;
+    height: 100%;
+  }
+
+  .videoPlayerMobile > div,
+  .videoPlayerMobile :global(.media-skin),
+  .videoPlayerMobile video {
+    height: 100% !important;
+    max-height: calc(100dvh - rem(56px));
+  }
+
+  .chatColumnMobile {
+    flex: 0 0 clamp(220px, 32vw, 320px);
+    height: 100%;
+  }
+}
+
+/* Wider phones in landscape use the desktop layout; keep the video within
+   the screen height instead of pushing its bottom (and controls) offscreen. */
+@media (max-width: em(1000px)) and (max-height: 500px) and (min-aspect-ratio: 1/1) {
+  .videoPlayer :global(.media-skin):not(:fullscreen),
+  .videoPlayer :global(.media-skin):not(:fullscreen) video {
+    max-height: calc(100dvh - rem(56px));
+  }
+}

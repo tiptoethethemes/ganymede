@@ -203,6 +203,14 @@ COPY --from=build-yt-dlp /app/yt-dlp/yt-dlp /usr/local/bin/yt-dlp
 COPY --from=ffmpeg /usr/local/bin/ffmpeg /usr/local/bin/ffmpeg
 COPY --from=ffmpeg /usr/local/bin/ffprobe /usr/local/bin/ffprobe
 
+# Intro detection (Silero VAD on ONNX Runtime) for the player's Skip intro button
+RUN pip install --no-cache-dir --break-system-packages "onnxruntime>=1.20,<2" "numpy>=1.26,<3" \
+    && pip download --no-deps --no-cache-dir -d /tmp/silero "silero-vad==6.3" \
+    && python3 -m zipfile -e /tmp/silero/silero_vad-6.3-py3-none-any.whl /tmp/silero/pkg \
+    && cp /tmp/silero/pkg/silero_vad/data/silero_vad.onnx /opt/app/silero_vad.onnx \
+    && rm -rf /tmp/silero
+COPY bin/intro-detector.py /opt/app/intro-detector.py
+
 # Setup fonts
 RUN chmod 644 /usr/share/fonts/* && chmod -R a+rX /usr/share/fonts
 

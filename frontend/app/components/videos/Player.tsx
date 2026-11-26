@@ -20,6 +20,7 @@ import { Button as MediaButton } from '@/components/videojs/ui/button';
 import { ButtonTooltip } from '@/components/videojs/ui/button-tooltip';
 import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import { mediaSrc } from '@/app/util/util';
+import { useDetectedIntroStart } from '@/app/hooks/useDetectedIntro';
 import { extractVideoNoteTimestamps } from '@/app/util/videoNotes';
 import { PlaybackStatus, useFetchPlaybackForVideo, useSetPlaybackProgressForVideo, useStartPlaybackForVideo, useUpdatePlaybackProgressForVideo } from '@/app/hooks/usePlayback';
 import { useAxiosPrivate } from '@/app/hooks/useAxios';
@@ -217,11 +218,15 @@ const GoToTimePanel = ({ playerRef, onClose }: { playerRef: RefObject<HTMLVideoE
   );
 };
 
-const SkipIntroButton = ({ playerRef }: { playerRef: RefObject<HTMLVideoElement | null> }) => {
+// Detected intros shorter than this aren't worth a button.
+const MIN_INTRO_SECONDS = 15;
+
+const SkipIntroButton = ({ playerRef, detectedStart }: { playerRef: RefObject<HTMLVideoElement | null>; detectedStart: number | null }) => {
   const t = useTranslations('VideoComponents');
-  const skipIntroSeconds = useSettingsStore((state) => state.skipIntroSeconds);
+  const fallbackSeconds = useSettingsStore((state) => state.skipIntroFallbackSeconds);
   const currentSecond = useVodPlayer(selectWholeSecond);
-  if (!skipIntroSeconds || skipIntroSeconds <= 0 || currentSecond >= skipIntroSeconds) return null;
+  const target = detectedStart ?? fallbackSeconds;
+  if (!target || target < MIN_INTRO_SECONDS || currentSecond >= target - 2) return null;
   return (
     <button
       type="button"
@@ -231,7 +236,7 @@ const SkipIntroButton = ({ playerRef }: { playerRef: RefObject<HTMLVideoElement 
         e.stopPropagation();
         const el = playerRef.current;
         if (!el) return;
-        el.currentTime = skipIntroSeconds;
+        el.currentTime = target;
         if (el.paused) void el.play().catch(() => undefined);
       }}
     >
@@ -300,6 +305,13 @@ const VideoPlayer = ({ video, ref }: Params) => {
   }, [])
 
   const isHls = isArchiveActive(video.status) || video.video_path.endsWith("m3u8");
+
+  // Written next to the video by the server's intro detector.
+  const introStart = useDetectedIntroStart(
+    video.status === ArchiveStatus.Completed && video.video_path
+      ? mediaSrc(video.video_path.replace(/\.[^./]+$/, ".intro.json"))
+      : null,
+  );
 
   const videoSrc = useMemo(() => {
     // Allow for processing videos to be played via HLS from the temp directory if enabled
@@ -629,7 +641,7 @@ const VideoPlayer = ({ video, ref }: Params) => {
                   )}
                 </Video>
               )}
-              <SkipIntroButton playerRef={player} />
+              <SkipIntroButton playerRef={player} detectedStart={introStart} />
               {goToTimeOpen && <GoToTimePanel playerRef={player} onClose={closeGoToTime} />}
             </VideoSkin>
             {showAbsoluteTime && <AbsoluteTimeDisplay startedAt={startedAt} />}
