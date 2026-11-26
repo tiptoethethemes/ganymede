@@ -70,3 +70,79 @@
   font-size: 0.9rem;
   font-weight: 600;
 }
+
+.skipIntro {
+  position: absolute;
+  right: 16px;
+  bottom: 84px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.7);
+  color: white;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.skipIntro:hover {
+  background: rgba(0, 0, 0, 0.85);
+}
+
+.goToTimePanel {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.85);
+  color: white;
+}
+
+.goToTimeLabel {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.goToTimeInput {
+  width: 9.5em;
+  padding: 6px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  color: white;
+  /* 16px prevents iOS Safari from zooming the page on focus */
+  font-size: 16px;
+}
+
+.goToTimeInput[data-invalid] {
+  border-color: var(--mantine-color-red-6);
+}
+
+.goToTimeGo,
+.goToTimeCancel {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 4px;
+  color: white;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.goToTimeGo {
+  background: var(--mantine-color-violet-6);
+}
+
+.goToTimeCancel {
+  background: transparent;
+}

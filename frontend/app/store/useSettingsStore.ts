@@ -14,6 +14,7 @@ interface SettingsState {
   absoluteTimePinnedPosition: { top: number; left: number } | null;
   showChatTimestamps: boolean;
   autoplayVideo: boolean;
+  skipIntroSeconds: number;
   setVideoLimit: (limit: number) => void;
   setAdminItemsPerPage: (limit: number) => void;
   setChatPlaybackSmoothScroll: (smooth: boolean) => void;
@@ -26,6 +27,7 @@ interface SettingsState {
   setAbsoluteTimePinnedPosition: (position: { top: number; left: number } | null) => void;
   setShowChatTimestamps: (show: boolean) => void;
   setAutoplayVideo: (autoplayVideo: boolean) => void;
+  setSkipIntroSeconds: (seconds: number) => void;
 }
 
 // Create the store with persist middleware
@@ -45,6 +47,7 @@ const useSettingsStore = create<SettingsState>()(
       absoluteTimePinnedPosition: null,
       showChatTimestamps: false,
       autoplayVideo: false,
+      skipIntroSeconds: 120,
 
       setVideoLimit: (limit: number) => set({ videoLimit: limit }),
 
@@ -76,6 +79,9 @@ const useSettingsStore = create<SettingsState>()(
 
       setAutoplayVideo: (autoplayVideo: boolean) =>
         set({ autoplayVideo }),
+
+      setSkipIntroSeconds: (seconds: number) =>
+        set({ skipIntroSeconds: Math.max(0, Math.floor(seconds)) }),
     }),
     {
       name: "settings-storage",
@@ -92,6 +98,7 @@ const useSettingsStore = create<SettingsState>()(
         absoluteTimePinnedPosition: state.absoluteTimePinnedPosition,
         showChatTimestamps: state.showChatTimestamps,
         autoplayVideo: state.autoplayVideo,
+        skipIntroSeconds: state.skipIntroSeconds,
       }),
     },
   ),

@@ -1,5 +1,5 @@
 "use client"
-import { Box, Button, Card, Center, Checkbox, Container, Divider, Drawer, Text, Title } from "@mantine/core";
+import { Box, Button, Card, Center, Checkbox, Container, Divider, Drawer, NumberInput, Text, Title } from "@mantine/core";
 import useAuthStore from "../store/useAuthStore";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
@@ -29,7 +29,9 @@ const ProfilePage = () => {
     showChatTimestamps,
     setShowChatTimestamps,
     autoplayVideo,
-    setAutoplayVideo
+    setAutoplayVideo,
+    skipIntroSeconds,
+    setSkipIntroSeconds
   } = useSettingsStore();
 
   const toggleSmoothScroll = () => {
@@ -120,6 +122,16 @@ const ProfilePage = () => {
                 description={t('settings.autoplayVideoDescription')}
                 checked={autoplayVideo}
                 onChange={toggleAutoplayVideo}
+                my={5}
+              />
+              <NumberInput
+                label={t('settings.skipIntroSeconds')}
+                description={t('settings.skipIntroSecondsDescription')}
+                value={skipIntroSeconds}
+                onChange={(value) => setSkipIntroSeconds(typeof value === 'number' ? value : parseInt(value, 10) || 0)}
+                min={0}
+                max={3600}
+                step={15}
                 my={5}
               />
             </Box>

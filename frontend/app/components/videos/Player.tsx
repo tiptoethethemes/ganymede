@@ -14,7 +14,11 @@ import { env } from 'next-runtime-env';
 import dayjs from 'dayjs';
 import { useLocale, useTranslations } from 'next-intl';
 import { ActionIcon, FloatingWindow } from '@mantine/core';
-import { IconPin, IconPinnedOff } from '@tabler/icons-react';
+import { IconClockSearch, IconPin, IconPinnedOff, IconPlayerSkipForward } from '@tabler/icons-react';
+import { formatTime, loadLocalProgress, parseTimeInput, saveLocalProgress } from '@/app/util/playbackTime';
+import { Button as MediaButton } from '@/components/videojs/ui/button';
+import { ButtonTooltip } from '@/components/videojs/ui/button-tooltip';
+import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import { mediaSrc } from '@/app/util/util';
 import { extractVideoNoteTimestamps } from '@/app/util/videoNotes';
 import { PlaybackStatus, useFetchPlaybackForVideo, useSetPlaybackProgressForVideo, useStartPlaybackForVideo, useUpdatePlaybackProgressForVideo } from '@/app/hooks/usePlayback';
@@ -147,9 +151,100 @@ const LiveCatchUpSpeedReset = () => {
   return null;
 };
 
-const PlayerCustomControls = ({ showChatControl }: { showChatControl: boolean }) => {
+const GoToTimeButton = ({ onClick }: { onClick: () => void }) => {
+  const t = useTranslations('VideoComponents');
+  return (
+    <ButtonTooltip label={t('goToTime')} side="top">
+      <MediaButton type="button" onClick={onClick} aria-label={t('goToTime')}>
+        <IconClockSearch className="media-button-icon" />
+      </MediaButton>
+    </ButtonTooltip>
+  );
+};
+
+// Stop taps/keys inside overlays from reaching player gestures and hotkeys.
+const stopPlayerEvents = {
+  onPointerDown: (e: ReactPointerEvent) => e.stopPropagation(),
+  onPointerUp: (e: ReactPointerEvent) => e.stopPropagation(),
+  onClick: (e: ReactMouseEvent) => e.stopPropagation(),
+  onDoubleClick: (e: ReactMouseEvent) => e.stopPropagation(),
+  onKeyDown: (e: ReactKeyboardEvent) => e.stopPropagation(),
+};
+
+const GoToTimePanel = ({ playerRef, onClose }: { playerRef: RefObject<HTMLVideoElement | null>; onClose: () => void }) => {
+  const t = useTranslations('VideoComponents');
+  const currentSecond = useVodPlayer(selectWholeSecond);
+  const [value, setValue] = useState(() => formatTime(currentSecond));
+  const [invalid, setInvalid] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    inputRef.current?.select();
+  }, []);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const el = playerRef.current;
+    const seconds = parseTimeInput(value);
+    if (!el || seconds === null) {
+      setInvalid(true);
+      return;
+    }
+    const max = Number.isFinite(el.duration) ? Math.max(0, el.duration - 1) : seconds;
+    el.currentTime = Math.min(seconds, max);
+    onClose();
+  };
+
+  return (
+    <form className={classes.goToTimePanel} onSubmit={submit} {...stopPlayerEvents}>
+      <label className={classes.goToTimeLabel} htmlFor="ganymede-go-to-time">{t('goToTime')}</label>
+      <input
+        id="ganymede-go-to-time"
+        ref={inputRef}
+        className={classes.goToTimeInput}
+        data-invalid={invalid || undefined}
+        value={value}
+        onChange={(e) => { setValue(e.target.value); setInvalid(false); }}
+        onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') onClose(); }}
+        inputMode="text"
+        autoComplete="off"
+        placeholder={t('goToTimePlaceholder')}
+        aria-invalid={invalid}
+      />
+      <button type="submit" className={classes.goToTimeGo}>{t('goToTimeGo')}</button>
+      <button type="button" className={classes.goToTimeCancel} onClick={onClose} aria-label={t('goToTimeCancel')}>✕</button>
+    </form>
+  );
+};
+
+const SkipIntroButton = ({ playerRef }: { playerRef: RefObject<HTMLVideoElement | null> }) => {
+  const t = useTranslations('VideoComponents');
+  const skipIntroSeconds = useSettingsStore((state) => state.skipIntroSeconds);
+  const currentSecond = useVodPlayer(selectWholeSecond);
+  if (!skipIntroSeconds || skipIntroSeconds <= 0 || currentSecond >= skipIntroSeconds) return null;
+  return (
+    <button
+      type="button"
+      className={classes.skipIntro}
+      {...stopPlayerEvents}
+      onClick={(e) => {
+        e.stopPropagation();
+        const el = playerRef.current;
+        if (!el) return;
+        el.currentTime = skipIntroSeconds;
+        if (el.paused) void el.play().catch(() => undefined);
+      }}
+    >
+      {t('skipIntro')}
+      <IconPlayerSkipForward size={16} />
+    </button>
+  );
+};
+
+const PlayerCustomControls = ({ showChatControl, onGoToTime }: { showChatControl: boolean; onGoToTime?: () => void }) => {
   return (
     <>
+      {onGoToTime && <GoToTimeButton onClick={onGoToTime} />}
       <VideoPlayerTheaterModeIcon />
       <VideoPlayerAbsoluteTimeIcon />
       {showChatControl && <VideoPlayerHideChatIcon />}
@@ -167,6 +262,9 @@ const VideoPlayer = ({ video, ref }: Params) => {
   const hasStartedPlayback = useRef(false);
   const hasInitializedPlaybackTime = useRef(false);
   const pendingResumeTime = useRef<number | null>(null);
+  const resumeResolved = useRef(false);
+  const lastKnownTime = useRef(0);
+  const [goToTimeOpen, setGoToTimeOpen] = useState(false);
   const mounted = useMounted();
 
   const updatePlaybackProgressMutation = useUpdatePlaybackProgressForVideo()
@@ -183,7 +281,7 @@ const VideoPlayer = ({ video, ref }: Params) => {
 
   const axiosPrivate = useAxiosPrivate();
   // get playback data
-  const { data: playbackData } = useFetchPlaybackForVideo(axiosPrivate, video.id, {
+  const { data: playbackData, isFetched: playbackFetched } = useFetchPlaybackForVideo(axiosPrivate, video.id, {
     refetchOnMount: "always",
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
@@ -234,37 +332,52 @@ const VideoPlayer = ({ video, ref }: Params) => {
     [video.notes, video.id],
   );
 
-  // Resolve the resume target once server playback or ?t= is known.
-  useEffect(() => {
-    if (hasInitializedPlaybackTime.current) return;
-    if (pendingResumeTime.current !== null) return;
-    if (playbackData && playbackData.time != null) {
-      // Resume from server-side playback progress.
-      pendingResumeTime.current = playbackData.time;
-    } else {
-      // Check if time is set in the url
-      const time = searchParams.get("t");
-      if (time !== null) {
-        const parsed = parseInt(time, 10);
-        if (Number.isFinite(parsed)) {
-          pendingResumeTime.current = parsed;
-        }
-      }
-    }
-  }, [playbackData, searchParams]);
-
+  // Wait for the media element to have metadata before seeking; setting
+  // currentTime earlier is dropped by hls.js/iOS and the resume is lost.
   const applyPendingResume = useCallback(() => {
     const el = player.current;
     if (!el) return;
     if (hasInitializedPlaybackTime.current) return;
-    if (pendingResumeTime.current === null) return;
+    if (!resumeResolved.current) return;
+    if (pendingResumeTime.current === null) {
+      hasInitializedPlaybackTime.current = true;
+      return;
+    }
+    if (el.readyState < HTMLMediaElement.HAVE_METADATA) return;
+    let target = pendingResumeTime.current;
+    // Finished videos start over instead of resuming at the credits.
+    if (Number.isFinite(el.duration) && el.duration > 0 && target >= el.duration - 10) target = 0;
     try {
-      el.currentTime = pendingResumeTime.current;
+      el.currentTime = target;
     } catch {
       return;
     }
+    lastKnownTime.current = target;
     hasInitializedPlaybackTime.current = true;
   }, [player]);
+
+  // Resolve the resume target: ?t= wins, otherwise the newer of this device's
+  // saved position and the server's.
+  useEffect(() => {
+    if (resumeResolved.current) return;
+    if (isLoggedIn && !playbackFetched) return;
+    resumeResolved.current = true;
+
+    const urlTime = parseTimeInput(searchParams.get("t"));
+    if (urlTime !== null) {
+      pendingResumeTime.current = urlTime;
+    } else {
+      const local = loadLocalProgress(video.id);
+      const serverTime = playbackData?.time ?? null;
+      const serverUpdatedAt = playbackData?.updated_at ? new Date(playbackData.updated_at).getTime() : 0;
+      if (local && (serverTime == null || local.savedAt > serverUpdatedAt)) {
+        pendingResumeTime.current = local.time;
+      } else if (serverTime != null && serverTime > 0) {
+        pendingResumeTime.current = serverTime;
+      }
+    }
+    applyPendingResume();
+  }, [isLoggedIn, playbackFetched, playbackData, searchParams, video.id, applyPendingResume]);
 
   const applyStoredVolume = useCallback(() => {
     const el = player.current;
@@ -303,18 +416,19 @@ const VideoPlayer = ({ video, ref }: Params) => {
   // Retry resume once the element exists and the target is known.
   useEffect(() => {
     if (!mounted) return;
-    if (hasInitializedPlaybackTime.current) return;
-    if (pendingResumeTime.current === null) return;
     applyPendingResume();
   }, [mounted, playbackData, videoSrc, applyPendingResume]);
 
 
   // Read the current video and mutation callbacks without restarting the timer on every render.
-  const reportPlaybackProgress = useRef<(() => boolean) | null>(null);
+  const reportPlaybackProgress = useRef<((force?: boolean) => boolean) | null>(null);
   useEffect(() => {
-    reportPlaybackProgress.current = () => {
-      if (!player.current || player.current.paused) return false;
-      const playerTimeInt = Math.floor(player.current.currentTime);
+    reportPlaybackProgress.current = (force = false) => {
+      // Never report before resuming, or a fresh load at 0:00 overwrites saved progress.
+      if (!hasInitializedPlaybackTime.current) return false;
+      const el = player.current;
+      if (!force && (!el || el.paused)) return false;
+      const playerTimeInt = Math.floor(el ? el.currentTime : lastKnownTime.current);
       if (playerTimeInt === 0) return false;
 
       updatePlaybackProgressMutation.mutate({
@@ -344,10 +458,49 @@ const VideoPlayer = ({ video, ref }: Params) => {
     return () => clearInterval(playbackInterval);
   }, [isLoggedIn, video.id, video.status]);
 
+  // Save progress whenever playback stops or the page may be torn down
+  // (rotation, app switch, tab eviction, navigation).
+  const flushProgress = useCallback(() => {
+    if (!hasInitializedPlaybackTime.current) return;
+    const time = player.current ? player.current.currentTime : lastKnownTime.current;
+    saveLocalProgress(video.id, time);
+    if (isLoggedIn) reportPlaybackProgress.current?.(true);
+  }, [player, video.id, isLoggedIn]);
+
+  const flushProgressRef = useRef(flushProgress);
+  useEffect(() => {
+    flushProgressRef.current = flushProgress;
+  }, [flushProgress]);
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushProgressRef.current();
+    };
+    const onPageHide = () => flushProgressRef.current();
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+      flushProgressRef.current();
+    };
+  }, []);
+
+  // Cheap local save every few seconds while playing.
+  useEffect(() => {
+    const localInterval = setInterval(() => {
+      const el = player.current;
+      if (!el || el.paused || !hasInitializedPlaybackTime.current) return;
+      saveLocalProgress(video.id, el.currentTime);
+    }, 3000);
+    return () => clearInterval(localInterval);
+  }, [player, video.id]);
+
   // Fast tick for chat player - set player information in bus
   useEffect(() => {
     const ticketInterval = setInterval(() => {
       if (player.current == null) return;
+      if (hasInitializedPlaybackTime.current) lastKnownTime.current = player.current.currentTime;
 
       let time = player.current.currentTime
       // Clip chats are offset with the position of the clip in the VOD
@@ -413,7 +566,11 @@ const VideoPlayer = ({ video, ref }: Params) => {
     onLoadedMetadata: handleMediaReady,
     onCanPlay: handleMediaReady,
     onVolumeChange: handleVolumeChange,
+    onDurationChange: applyPendingResume,
+    onPause: flushProgress,
   };
+
+  const closeGoToTime = () => setGoToTimeOpen(false);
 
   return (
     <div className={classes.playerWrapper}>
@@ -446,7 +603,12 @@ const VideoPlayer = ({ video, ref }: Params) => {
               }
               style={skinStyle}
               bookmarks={noteBookmarks}
-              customControls={<PlayerCustomControls showChatControl={video.status === ArchiveStatus.Completed && !!video.chat_path} />}
+              customControls={
+                <PlayerCustomControls
+                  showChatControl={video.status === ArchiveStatus.Completed && !!video.chat_path}
+                  onGoToTime={() => setGoToTimeOpen((open) => !open)}
+                />
+              }
             >
               {isHls ? (
                 <HlsJsVideo {...mediaProps}>
@@ -467,6 +629,8 @@ const VideoPlayer = ({ video, ref }: Params) => {
                   )}
                 </Video>
               )}
+              <SkipIntroButton playerRef={player} />
+              {goToTimeOpen && <GoToTimePanel playerRef={player} onClose={closeGoToTime} />}
             </VideoSkin>
             {showAbsoluteTime && <AbsoluteTimeDisplay startedAt={startedAt} />}
           </I18nProvider>
