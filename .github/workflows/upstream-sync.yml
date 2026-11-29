@@ -1,0 +1,35 @@
+name: Weekly upstream sync
+
+# Scheduled workflows only run from the default branch, so this small file
+# lives on main and runs the real build from the mobile-playback-fixes
+# branch. That build replays the branch onto the newest upstream code and
+# publishes ghcr.io/<owner>/ganymede:mobile, or skips if nothing changed.
+# A failed run (for example, upstream now conflicts) is emailed to you.
+on:
+  schedule:
+    - cron: "23 8 * * 1" # Mondays 08:23 UTC (about 2:23 AM in Austin)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+  actions: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-24.04
+    steps:
+      # GitHub turns off schedules in public repos after 60 days without
+      # activity; re-enabling through the API resets that clock.
+      - name: Keep this schedule enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/upstream-sync.yml/enable"
+
+  build:
+    uses: tiptoethethemes/ganymede/.github/workflows/build-personal-image.yml@mobile-playback-fixes
+    with:
+      force: ${{ github.event_name == 'workflow_dispatch' }}
+    permissions:
+      contents: read
+      packages: write
