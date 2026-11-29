@@ -482,6 +482,28 @@
       width: 100%;
     }
 
+    .video-timeline-ranges {
+      position: absolute;
+      inset-inline: 0;
+      top: 50%;
+      z-index: 1;
+      height: var(--media-spacing);
+      translate: 0 -50%;
+      pointer-events: none;
+    }
+
+    .video-timeline-range {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      border-radius: 9999px;
+      background: repeating-linear-gradient(
+        -45deg,
+        rgb(148 163 184 / 85%) 0 3px,
+        rgb(71 85 105 / 85%) 3px 6px
+      );
+    }
+
     .video-bookmark-markers {
       position: absolute;
       inset: 0;

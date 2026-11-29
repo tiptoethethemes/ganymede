@@ -107,7 +107,9 @@
       "autoplayVideo": "Autoplay videos",
       "autoplayVideoDescription": "Automatically start playing videos when they are loaded.",
       "skipIntroFallbackSeconds": "Skip intro fallback (seconds)",
-      "skipIntroFallbackSecondsDescription": "Skip intro normally jumps to where the streamer starts talking. For videos that haven't been analyzed yet, or where no talking was found, jump this far instead. Set to 0 to hide the button for those videos."
+      "skipIntroFallbackSecondsDescription": "Skip intro normally jumps to where the streamer starts talking. For videos that haven't been analyzed yet, or where no talking was found, jump this far instead. Set to 0 to hide the button for those videos.",
+      "autoSkipBreaks": "Skip breaks automatically",
+      "autoSkipBreaksDescription": "When playback reaches a detected break (BRB screen, AFK, ad break), jump past it. You can undo each skip. When off, a Skip break button appears instead."
     },
     "changePassword": {
       "title": "Change Password",
@@ -1011,7 +1013,22 @@
     "goToTime": "Go to time",
     "goToTimePlaceholder": "1:23:45 or 1h23m",
     "goToTimeGo": "Go",
-    "goToTimeCancel": "Close"
+    "goToTimeCancel": "Close",
+    "skipBreak": "Skip break",
+    "breakSkipped": "Skipped a {minutes}-min break",
+    "breakSkippedUndo": "Undo",
+    "holdSpeedActive": "Playing at {rate}× while held",
+    "sleepTimer": "Sleep timer",
+    "sleepTimerActive": "Sleep timer (on)",
+    "sleepTimerMinutes": "{minutes} min",
+    "sleepTimerEndOfChapter": "End of chapter",
+    "sleepTimerOff": "Turn off",
+    "sleepTimerStopsIn": "Stops in {minutes} min",
+    "sleepTimerStopsAt": "Stops at {time}",
+    "audioOnlyOn": "Audio only",
+    "audioOnlyOff": "Back to video",
+    "audioOnlyUnavailable": "Audio only isn't ready for this video yet",
+    "audioOnlyPlaying": "Audio only"
   },
   "MultistreamComponents": {
     "seekBackTooltip": "Seek back {seconds} seconds",

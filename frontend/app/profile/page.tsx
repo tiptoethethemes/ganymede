@@ -31,7 +31,9 @@ const ProfilePage = () => {
     autoplayVideo,
     setAutoplayVideo,
     skipIntroFallbackSeconds,
-    setSkipIntroFallbackSeconds
+    setSkipIntroFallbackSeconds,
+    autoSkipBreaks,
+    setAutoSkipBreaks
   } = useSettingsStore();
 
   const toggleSmoothScroll = () => {
@@ -132,6 +134,13 @@ const ProfilePage = () => {
                 min={0}
                 max={3600}
                 step={15}
+                my={5}
+              />
+              <Checkbox
+                label={t('settings.autoSkipBreaks')}
+                description={t('settings.autoSkipBreaksDescription')}
+                checked={autoSkipBreaks}
+                onChange={() => setAutoSkipBreaks(!autoSkipBreaks)}
                 my={5}
               />
             </Box>

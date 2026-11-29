@@ -16,10 +16,12 @@ import { VideoHotkeys } from './behaviors/hotkeys';
 import { VideoStatusIndicators } from './display/status-indicators';
 import { DefaultVideoControls } from './layout/controls';
 import type { TimelineBookmark } from './bookmark-markers';
+import type { TimelineRange } from './timeline-ranges';
 
 export interface VideoSkinProps extends Omit<NonNullable<ComponentProps<typeof Container>>, 'children'> {
   children?: ReactNode;
   bookmarks?: readonly TimelineBookmark[];
+  ranges?: readonly TimelineRange[];
   customControls?: ReactNode;
   renderPoster?: NonNullable<ComponentProps<typeof Poster>>['renderImage'];
   renderThumbnail?: NonNullable<ComponentProps<typeof DefaultVideoControls>>['renderThumbnail'];
@@ -28,6 +30,7 @@ export interface VideoSkinProps extends Omit<NonNullable<ComponentProps<typeof C
 export function VideoSkin({
   children,
   bookmarks,
+  ranges,
   className,
   customControls,
   renderPoster,
@@ -44,6 +47,7 @@ export function VideoSkin({
 
       <DefaultVideoControls
         bookmarks={bookmarks}
+        ranges={ranges}
         customControls={customControls}
         renderThumbnail={renderThumbnail}
       />

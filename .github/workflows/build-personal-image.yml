@@ -2,32 +2,123 @@ name: Build personal image
 
 # Builds this fork's image for the Unraid server and publishes it to
 # ghcr.io/<owner>/ganymede:mobile (plus a :mobile-<sha> tag for rollback).
+#
+# Every build replays this branch's own commits on top of the newest
+# upstream Zibbp/ganymede main, so the image keeps getting upstream fixes.
+# The branch itself is never rewritten. The weekly run comes from
+# upstream-sync.yml on the fork's default branch (scheduled workflows only
+# run there) and skips the build when nothing changed since the last one.
 on:
   push:
     branches: ["mobile-playback-fixes"]
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Build even if nothing changed since the last image"
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      force:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
   packages: write
 
+concurrency:
+  group: personal-image
+  cancel-in-progress: false
+
+env:
+  BRANCH: mobile-playback-fixes
+  UPSTREAM_REPO: https://github.com/Zibbp/ganymede.git
+  UPSTREAM_REF: main
+
 jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
-      - name: Checkout repository
+      - name: Checkout branch
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BRANCH }}
+          fetch-depth: 0
 
-      - name: Image name and version
-        id: meta
+      - name: Rebase onto upstream
+        id: sync
         run: |
-          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ganymede" >> "$GITHUB_OUTPUT"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --no-tags "$UPSTREAM_REPO" "$UPSTREAM_REF"
+          upstream=$(git rev-parse FETCH_HEAD)
+          branch=$(git rev-parse HEAD)
+          echo "upstream=$upstream" >> "$GITHUB_OUTPUT"
+          ours=$(git rev-list --count "$upstream..HEAD")
+          behind=$(git rev-list --count "HEAD..$upstream")
+          echo "Branch has $ours own commit(s); upstream is $behind commit(s) ahead of its base."
+          if [ "$behind" = "0" ]; then
+            echo "conflict=false" >> "$GITHUB_OUTPUT"
+          elif git rebase "$upstream"; then
+            echo "conflict=false" >> "$GITHUB_OUTPUT"
+          else
+            files=$(git diff --name-only --diff-filter=U | sed 's/^/- /')
+            git rebase --abort
+            git reset --hard "$branch"
+            echo "conflict=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "## Upstream changes conflict with this branch"
+              echo
+              echo "Replaying \`$BRANCH\` onto upstream \`$UPSTREAM_REF\` ($upstream) failed in:"
+              echo
+              echo "$files"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
           echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+
+      # A scheduled run can't ship the old image as if it were updated, so it
+      # fails (GitHub emails the failure). A push still builds the branch as is.
+      - name: Stop on conflict (scheduled)
+        if: steps.sync.outputs.conflict == 'true' && github.event_name != 'push'
+        run: |
+          echo "::error::Upstream changes conflict with $BRANCH. The current image was left unchanged; rebase the branch to resolve."
+          exit 1
+
+      - name: Warn on conflict (push)
+        if: steps.sync.outputs.conflict == 'true' && github.event_name == 'push'
+        run: echo "::warning::Upstream changes conflict with $BRANCH; building the branch without them."
+
+      - name: Check for an existing build of this exact code
+        id: seen
+        uses: actions/cache/restore@v4
+        with:
+          path: .personal-image-built
+          key: personal-image-${{ steps.sync.outputs.tree }}
+          lookup-only: true
+
+      - name: Decide
+        id: decide
+        run: |
+          if [ "${{ steps.seen.outputs.cache-hit }}" = "true" ] && [ "${{ github.event_name }}" != "push" ] && [ "${{ inputs.force }}" != "true" ]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing changed since the last image; skipping the build." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Image name
+        id: meta
+        if: steps.decide.outputs.build == 'true'
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ganymede" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
+        if: steps.decide.outputs.build == 'true'
         uses: docker/setup-buildx-action@v3
 
       - name: Log in to GitHub Container Registry
+        if: steps.decide.outputs.build == 'true'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -35,6 +126,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push
+        if: steps.decide.outputs.build == 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -42,9 +134,33 @@ jobs:
           push: true
           tags: |
             ${{ steps.meta.outputs.image }}:mobile
-            ${{ steps.meta.outputs.image }}:mobile-${{ steps.meta.outputs.sha }}
+            ${{ steps.meta.outputs.image }}:mobile-${{ steps.sync.outputs.sha }}
+          labels: |
+            org.opencontainers.image.revision=${{ steps.sync.outputs.sha }}
+            io.github.ganymede.upstream-revision=${{ steps.sync.outputs.upstream }}
           build-args: |
             GIT_TAG=mobile
-            GIT_SHA=${{ steps.meta.outputs.sha }}
+            GIT_SHA=${{ steps.sync.outputs.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Remember this build
+        if: steps.decide.outputs.build == 'true' && steps.sync.outputs.conflict != 'true'
+        run: date -u > .personal-image-built
+
+      - name: Save build marker
+        if: steps.decide.outputs.build == 'true' && steps.sync.outputs.conflict != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .personal-image-built
+          key: personal-image-${{ steps.sync.outputs.tree }}
+
+      - name: Summary
+        if: steps.decide.outputs.build == 'true'
+        run: |
+          {
+            echo "Published \`${{ steps.meta.outputs.image }}:mobile\` (\`mobile-${{ steps.sync.outputs.sha }}\`)"
+            echo "on top of upstream \`${{ steps.sync.outputs.upstream }}\`."
+            echo
+            echo "In Unraid: Docker tab → Ganymede → Force Update."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,203 @@
+/* Shared look with Player.module.css .skipIntro */
+.skipButton {
+  position: absolute;
+  right: 16px;
+  bottom: 84px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.7);
+  color: white;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.skipButton:hover {
+  background: rgba(0, 0, 0, 0.85);
+}
+
+.skipNotice {
+  position: absolute;
+  right: 16px;
+  bottom: 84px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 12px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.75);
+  color: white;
+  font-size: 13px;
+}
+
+.skipNoticeUndo {
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 4px;
+  background: transparent;
+  color: white;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.holdBadge {
+  position: absolute;
+  top: 12%;
+  left: 50%;
+  z-index: 35;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border-radius: 9999px;
+  background: rgba(0, 0, 0, 0.65);
+  color: white;
+  font-size: 15px;
+  font-weight: 700;
+  pointer-events: none;
+  translate: -50% 0;
+}
+
+.badgeButton {
+  position: relative;
+}
+
+.buttonBadge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  min-width: 16px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: var(--mantine-color-violet-6);
+  color: white;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.toggleButton[data-active] {
+  color: var(--mantine-color-violet-4);
+}
+
+.toggleButton:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.panel {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  /* Above the control bar (z-index 30), which is later in the DOM. */
+  z-index: 40;
+  width: min(340px, calc(100% - 24px));
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 10px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.88);
+  color: white;
+  translate: -50% 0;
+}
+
+.panelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.panelClose {
+  padding: 2px 8px;
+  border: none;
+  background: transparent;
+  color: white;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.panelStatus {
+  margin-top: 4px;
+  color: var(--mantine-color-violet-3);
+  font-size: 12px;
+}
+
+.panelOptions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.panelOption {
+  padding: 6px 4px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: white;
+  font-size: 13px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.panelOption[data-active] {
+  border-color: var(--mantine-color-violet-5);
+  background: color-mix(in srgb, var(--mantine-color-violet-6) 35%, transparent);
+}
+
+.panelOption[data-variant="off"] {
+  grid-column: 1 / -1;
+}
+
+.panelOption:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.audioOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #000;
+  pointer-events: none;
+}
+
+.audioOverlayImage {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0.55;
+}
+
+.audioOverlayLabel {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  background: rgba(0, 0, 0, 0.7);
+  color: white;
+  font-size: 13px;
+  font-weight: 600;
+}

@@ -3,6 +3,7 @@ package http
 import (
 	"context"
 	"fmt"
+	"mime"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -202,6 +203,9 @@ func (h *Handler) mapRoutes() {
 	// Media routes are derived from the configured directories. Development
 	// values may be relative (dev/videos), so normalize the URL prefix: route
 	// patterns and http.StripPrefix require the leading slash in every case.
+	// Audio-only copies written by bin/intro-detector.py; Safari needs a media type.
+	_ = mime.AddExtensionType(".m4a", "audio/mp4")
+
 	videosPrefix := mediaRoutePrefix(env.VideosDir)
 	tempPrefix := mediaRoutePrefix(env.TempDir)
 	// Use one handler for both GET + HEAD

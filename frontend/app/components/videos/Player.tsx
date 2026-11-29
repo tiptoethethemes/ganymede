@@ -7,8 +7,8 @@ import { VideoSkin } from '@/components/videojs/video/skin';
 import { LiveVideoSkin } from '@/components/videojs/live-video/skin';
 import { Video as VideoType, VideoType as GanymedeVideoType } from '@/app/hooks/useVideos';
 import classes from "./Player.module.css"
-import type { CSSProperties } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useMounted } from '@/app/hooks/useMounted';
 import { env } from 'next-runtime-env';
 import dayjs from 'dayjs';
@@ -20,7 +20,9 @@ import { Button as MediaButton } from '@/components/videojs/ui/button';
 import { ButtonTooltip } from '@/components/videojs/ui/button-tooltip';
 import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import { mediaSrc } from '@/app/util/util';
-import { useDetectedIntroStart } from '@/app/hooks/useDetectedIntro';
+import { useAudioOnlyAvailable, useDetectedBreaks, useDetectedIntroStart } from '@/app/hooks/useDetectedIntro';
+import { AudioOnlyButton, AudioOnlyOverlay, HoldToSpeed, isSleepFading, SkipBreakButton, SleepTimerButton, SleepTimerPanel, useMediaSession, useSleepTimer } from './PlayerExtras';
+import type { SleepTimer } from './PlayerExtras';
 import { extractVideoNoteTimestamps } from '@/app/util/videoNotes';
 import { PlaybackStatus, useFetchPlaybackForVideo, useSetPlaybackProgressForVideo, useStartPlaybackForVideo, useUpdatePlaybackProgressForVideo } from '@/app/hooks/usePlayback';
 import { useAxiosPrivate } from '@/app/hooks/useAxios';
@@ -246,10 +248,11 @@ const SkipIntroButton = ({ playerRef, detectedStart }: { playerRef: RefObject<HT
   );
 };
 
-const PlayerCustomControls = ({ showChatControl, onGoToTime }: { showChatControl: boolean; onGoToTime?: () => void }) => {
+const PlayerCustomControls = ({ showChatControl, onGoToTime, extra }: { showChatControl: boolean; onGoToTime?: () => void; extra?: ReactNode }) => {
   return (
     <>
       {onGoToTime && <GoToTimeButton onClick={onGoToTime} />}
+      {extra}
       <VideoPlayerTheaterModeIcon />
       <VideoPlayerAbsoluteTimeIcon />
       {showChatControl && <VideoPlayerHideChatIcon />}
@@ -269,7 +272,12 @@ const VideoPlayer = ({ video, ref }: Params) => {
   const pendingResumeTime = useRef<number | null>(null);
   const resumeResolved = useRef(false);
   const lastKnownTime = useRef(0);
+  const lastKnownPlaying = useRef(false);
+  const resumePlayAfterSwitch = useRef(false);
+  const switchFrom = useRef<{ time: number; playing: boolean } | null>(null);
   const [goToTimeOpen, setGoToTimeOpen] = useState(false);
+  const [sleepTimerOpen, setSleepTimerOpen] = useState(false);
+  const [sleepTimer, setSleepTimer] = useState<SleepTimer>(null);
   const mounted = useMounted();
 
   const updatePlaybackProgressMutation = useUpdatePlaybackProgressForVideo()
@@ -313,13 +321,27 @@ const VideoPlayer = ({ video, ref }: Params) => {
       : null,
   );
 
+  // Sidecars written next to the video by bin/intro-detector.py.
+  const sidecarUrl = (suffix: string) =>
+    video.status === ArchiveStatus.Completed && video.video_path
+      ? mediaSrc(video.video_path.replace(/\.[^./]+$/, suffix))
+      : null;
+  const breaksUrl = sidecarUrl(".breaks.json");
+  const audioCopyUrl = sidecarUrl(".audio.m4a");
+  const breaks = useDetectedBreaks(breaksUrl);
+  const audioOnlyAvailable = useAudioOnlyAvailable(audioCopyUrl);
+  const audioOnlyPreferred = useSettingsStore((state) => state.audioOnly);
+  const setAudioOnlyPreferred = useSettingsStore((state) => state.setAudioOnly);
+  const audioOnly = audioOnlyPreferred && audioOnlyAvailable && !!audioCopyUrl;
+
   const videoSrc = useMemo(() => {
     // Allow for processing videos to be played via HLS from the temp directory if enabled
     if (isArchiveActive(video.status)) {
       return `${mediaSrc(video.tmp_video_hls_path)}/${video.ext_stream_id || video.ext_id}-video.m3u8`;
     }
+    if (audioOnly && audioCopyUrl) return audioCopyUrl;
     return mediaSrc(video.video_path);
-  }, [video.status, video.tmp_video_hls_path, video.ext_stream_id, video.ext_id, video.video_path]);
+  }, [video.status, video.tmp_video_hls_path, video.ext_stream_id, video.ext_id, video.video_path, audioOnly, audioCopyUrl]);
 
   const videoPoster = useMemo(() => {
     if (video.thumbnail_path) {
@@ -366,7 +388,28 @@ const VideoPlayer = ({ video, ref }: Params) => {
     }
     lastKnownTime.current = target;
     hasInitializedPlaybackTime.current = true;
+    if (resumePlayAfterSwitch.current) {
+      resumePlayAfterSwitch.current = false;
+      void el.play().catch(() => undefined);
+    }
   }, [player]);
+
+  // Switching between the video and the audio-only copy reloads the media
+  // element; carry the position (and playing state) across through the same
+  // resume path, which also blocks progress saves until the seek lands.
+  const previousSrc = useRef(videoSrc);
+  useLayoutEffect(() => {
+    if (previousSrc.current === videoSrc) return;
+    previousSrc.current = videoSrc;
+    // Prefer the position recorded by the toggle itself; the element has
+    // already been given the new source by the time this runs.
+    const from = switchFrom.current ?? { time: lastKnownTime.current, playing: lastKnownPlaying.current };
+    switchFrom.current = null;
+    if (!hasInitializedPlaybackTime.current || !(from.time > 0)) return;
+    pendingResumeTime.current = from.time;
+    resumePlayAfterSwitch.current = from.playing;
+    hasInitializedPlaybackTime.current = false;
+  }, [videoSrc, player]);
 
   // Resolve the resume target: ?t= wins, otherwise the newer of this device's
   // saved position and the server's.
@@ -409,7 +452,7 @@ const VideoPlayer = ({ video, ref }: Params) => {
 
   const handleVolumeChange = useCallback(() => {
     const el = player.current;
-    if (!el) return;
+    if (!el || isSleepFading(el)) return;
     const volume = el.volume;
     if (volume !== 1) {
       try {
@@ -512,7 +555,10 @@ const VideoPlayer = ({ video, ref }: Params) => {
   useEffect(() => {
     const ticketInterval = setInterval(() => {
       if (player.current == null) return;
-      if (hasInitializedPlaybackTime.current) lastKnownTime.current = player.current.currentTime;
+      if (hasInitializedPlaybackTime.current) {
+        lastKnownTime.current = player.current.currentTime;
+        lastKnownPlaying.current = !player.current.paused;
+      }
 
       let time = player.current.currentTime
       // Clip chats are offset with the position of the clip in the VOD
@@ -547,6 +593,14 @@ const VideoPlayer = ({ video, ref }: Params) => {
     document.addEventListener('click', pauseWhenLeavingPage, true);
     return () => document.removeEventListener('click', pauseWhenLeavingPage, true);
   }, [player]);
+
+  useMediaSession(player, {
+    title: video.title,
+    artist: video.edges?.channel?.display_name,
+    artwork: videoPoster,
+  });
+
+  useSleepTimer(player, sleepTimer, setSleepTimer);
 
   const skinStyle = {
     '--media-accent-color': 'var(--mantine-color-violet-6)',
@@ -583,6 +637,8 @@ const VideoPlayer = ({ video, ref }: Params) => {
   };
 
   const closeGoToTime = () => setGoToTimeOpen(false);
+  const closeSleepTimer = () => setSleepTimerOpen(false);
+  const useHls = isHls && !audioOnly;
 
   return (
     <div className={classes.playerWrapper}>
@@ -615,14 +671,36 @@ const VideoPlayer = ({ video, ref }: Params) => {
               }
               style={skinStyle}
               bookmarks={noteBookmarks}
+              ranges={breaks}
               customControls={
                 <PlayerCustomControls
                   showChatControl={video.status === ArchiveStatus.Completed && !!video.chat_path}
-                  onGoToTime={() => setGoToTimeOpen((open) => !open)}
+                  onGoToTime={() => { setSleepTimerOpen(false); setGoToTimeOpen((open) => !open); }}
+                  extra={
+                    <>
+                      {audioCopyUrl && (
+                        <AudioOnlyButton
+                          active={audioOnly}
+                          available={audioOnlyAvailable}
+                          onToggle={() => {
+                            const el = player.current;
+                            if (el && hasInitializedPlaybackTime.current) {
+                              switchFrom.current = { time: el.currentTime, playing: !el.paused };
+                            }
+                            setAudioOnlyPreferred(!audioOnlyPreferred);
+                          }}
+                        />
+                      )}
+                      <SleepTimerButton
+                        timer={sleepTimer}
+                        onClick={() => { setGoToTimeOpen(false); setSleepTimerOpen((open) => !open); }}
+                      />
+                    </>
+                  }
                 />
               }
             >
-              {isHls ? (
+              {useHls ? (
                 <HlsJsVideo {...mediaProps}>
                   {chapterSrc && (
                     <track kind="chapters" src={chapterSrc} default />
@@ -641,8 +719,20 @@ const VideoPlayer = ({ video, ref }: Params) => {
                   )}
                 </Video>
               )}
+              {audioOnly && <AudioOnlyOverlay poster={videoPoster} />}
               <SkipIntroButton playerRef={player} detectedStart={introStart} />
+              <SkipBreakButton playerRef={player} breaks={breaks} />
+              <HoldToSpeed playerRef={player} />
               {goToTimeOpen && <GoToTimePanel playerRef={player} onClose={closeGoToTime} />}
+              {sleepTimerOpen && (
+                <SleepTimerPanel
+                  playerRef={player}
+                  chapters={video.edges?.chapters}
+                  timer={sleepTimer}
+                  setTimer={setSleepTimer}
+                  onClose={closeSleepTimer}
+                />
+              )}
             </VideoSkin>
             {showAbsoluteTime && <AbsoluteTimeDisplay startedAt={startedAt} />}
           </I18nProvider>

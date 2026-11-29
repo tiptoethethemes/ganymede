@@ -15,6 +15,8 @@ interface SettingsState {
   showChatTimestamps: boolean;
   autoplayVideo: boolean;
   skipIntroFallbackSeconds: number;
+  audioOnly: boolean;
+  autoSkipBreaks: boolean;
   setVideoLimit: (limit: number) => void;
   setAdminItemsPerPage: (limit: number) => void;
   setChatPlaybackSmoothScroll: (smooth: boolean) => void;
@@ -28,6 +30,8 @@ interface SettingsState {
   setShowChatTimestamps: (show: boolean) => void;
   setAutoplayVideo: (autoplayVideo: boolean) => void;
   setSkipIntroFallbackSeconds: (seconds: number) => void;
+  setAudioOnly: (audioOnly: boolean) => void;
+  setAutoSkipBreaks: (autoSkipBreaks: boolean) => void;
 }
 
 // Create the store with persist middleware
@@ -48,6 +52,8 @@ const useSettingsStore = create<SettingsState>()(
       showChatTimestamps: false,
       autoplayVideo: false,
       skipIntroFallbackSeconds: 0,
+      audioOnly: false,
+      autoSkipBreaks: false,
 
       setVideoLimit: (limit: number) => set({ videoLimit: limit }),
 
@@ -82,6 +88,10 @@ const useSettingsStore = create<SettingsState>()(
 
       setSkipIntroFallbackSeconds: (seconds: number) =>
         set({ skipIntroFallbackSeconds: Math.max(0, Math.floor(seconds)) }),
+
+      setAudioOnly: (audioOnly: boolean) => set({ audioOnly }),
+
+      setAutoSkipBreaks: (autoSkipBreaks: boolean) => set({ autoSkipBreaks }),
     }),
     {
       name: "settings-storage",
@@ -99,6 +109,8 @@ const useSettingsStore = create<SettingsState>()(
         showChatTimestamps: state.showChatTimestamps,
         autoplayVideo: state.autoplayVideo,
         skipIntroFallbackSeconds: state.skipIntroFallbackSeconds,
+        audioOnly: state.audioOnly,
+        autoSkipBreaks: state.autoSkipBreaks,
       }),
     },
   ),

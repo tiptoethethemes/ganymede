@@ -15,14 +15,16 @@ import { cn } from '@/lib/resolve-class-name';
 
 import { BookmarkMarkers, type TimelineBookmark } from '../bookmark-markers';
 import { VideoSettingsMenu } from '../menus/settings-menu';
+import { TimelineRanges, type TimelineRange } from '../timeline-ranges';
 
 export interface DefaultVideoControlsProps {
   bookmarks?: readonly TimelineBookmark[];
+  ranges?: readonly TimelineRange[];
   customControls?: ReactNode;
   renderThumbnail?: NonNullable<ComponentProps<typeof TimeSlider>>['renderThumbnail'];
 }
 
-export function DefaultVideoControls({ bookmarks = [], customControls, renderThumbnail }: DefaultVideoControlsProps = {}) {
+export function DefaultVideoControls({ bookmarks = [], ranges = [], customControls, renderThumbnail }: DefaultVideoControlsProps = {}) {
   return (
     <Controls.Root>
       <BufferingIndicator className={'video-controls-center-buffering'}>
@@ -48,6 +50,7 @@ export function DefaultVideoControls({ bookmarks = [], customControls, renderThu
               <Time.Value className={cn('media-time-value', 'video-controls-current-time-value')} type="current" />
               <div className="video-time-slider-with-bookmarks video-controls-time-slider">
                 <TimeSlider renderThumbnail={renderThumbnail} />
+                <TimelineRanges ranges={ranges} />
                 <BookmarkMarkers bookmarks={bookmarks} />
               </div>
               <Time.Value

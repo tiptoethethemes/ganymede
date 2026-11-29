@@ -5,10 +5,13 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Ganymede",
     short_name: "Ganymede",
     description: "A platform to archive live streams and videos.",
+    id: "/",
     start_url: "/",
+    scope: "/",
     display: "standalone",
+    orientation: "any",
     background_color: "#141417",
-    theme_color: "#000000",
+    theme_color: "#141417",
     icons: [
       {
         src: "/android-chrome-192x192.png",
