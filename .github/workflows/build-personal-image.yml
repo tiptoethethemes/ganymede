@@ -125,8 +125,35 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Upstream's Dockerfile downloads FFmpeg from BtbN's rolling "latest"
+      # release, which 404s for a while each time it's republished. Retry once.
       - name: Build and push
+        id: build1
         if: steps.decide.outputs.build == 'true'
+        continue-on-error: true
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image }}:mobile
+            ${{ steps.meta.outputs.image }}:mobile-${{ steps.sync.outputs.sha }}
+          labels: |
+            org.opencontainers.image.revision=${{ steps.sync.outputs.sha }}
+            io.github.ganymede.upstream-revision=${{ steps.sync.outputs.upstream }}
+          build-args: |
+            GIT_TAG=mobile
+            GIT_SHA=${{ steps.sync.outputs.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Wait before retrying
+        if: steps.decide.outputs.build == 'true' && steps.build1.outcome == 'failure'
+        run: sleep 900
+
+      - name: Build and push (retry)
+        if: steps.decide.outputs.build == 'true' && steps.build1.outcome == 'failure'
         uses: docker/build-push-action@v6
         with:
           context: .
