@@ -1,11 +1,13 @@
 "use client"
-import { Box, Center, Container, Title } from "@mantine/core";
+import { Box, Container } from "@mantine/core";
 import useAuthStore from "./store/useAuthStore";
 import { LandingHero } from "./components/landing/Hero";
 import ContinueWatching from "./components/landing/ContinueWatching";
 import RecentlyArchived from "./components/landing/RecentlyArchived";
+import RecordingNow from "./components/landing/RecordingNow";
+import ResumeHero from "./components/landing/ResumeHero";
+import ThisWeek from "./components/landing/ThisWeek";
 import { useEffect } from "react";
-import { useTranslations } from "next-intl";
 
 export default function Home() {
   const { isLoggedIn, hasHydrated } = useAuthStore();
@@ -13,8 +15,6 @@ export default function Home() {
   useEffect(() => {
     document.title = "Ganymede";
   }, []);
-
-  const t = useTranslations("HomePage");
 
   return (
     <div>
@@ -25,28 +25,19 @@ export default function Home() {
         </Box>
       )}
 
-      {hasHydrated && isLoggedIn && (
-        <Box>
-          <Center>
-            <Title>{t('continueWatching')}</Title>
-          </Center>
-          <Container mt={10} size={"7xl"}>
-            <ContinueWatching count={4} />
-          </Container>
-        </Box>
-      )}
+      <Container size="7xl" mt="md">
+        <RecordingNow />
 
-      <Box>
-        <Center>
-          <Title>{t('recentlyArchived')}</Title>
-        </Center>
-        <Container mt={10} size={"7xl"}>
-          <RecentlyArchived count={8} />
-        </Container>
-      </Box>
+        {hasHydrated && isLoggedIn && (
+          <>
+            <ResumeHero />
+            <ContinueWatching />
+          </>
+        )}
 
-
-
+        <ThisWeek />
+        <RecentlyArchived count={12} />
+      </Container>
     </div>
   );
 }

@@ -1,57 +1,55 @@
-import { ArchiveStatus } from "@/app/util/archiveStatus";
-import { rem, SimpleGrid, useMantineTheme } from "@mantine/core"
-import { useMediaQuery } from "@mantine/hooks"
-import VideoCard from "../videos/Card"
-import { Carousel } from "@mantine/carousel";
-import { useFetchVideosFilter } from "@/app/hooks/useVideos"
-import useSettingsStore from "@/app/store/useSettingsStore";
+import { Text } from "@mantine/core";
+import { useMemo } from "react";
 import { useTranslations } from "next-intl";
+import { useFetchVideosFilter, VideoOrder, VideoSortBy } from "@/app/hooks/useVideos";
+import useSettingsStore from "@/app/store/useSettingsStore";
+import { ArchiveStatus } from "@/app/util/archiveStatus";
+import VideoCard from "../videos/Card";
+import HomeSection from "./Section";
+import VideoRow from "./VideoRow";
+import { FULL_STREAM_TYPES, useCachedContinueWatchingIds, useThisWeekVideos } from "./homeQueries";
 
 type Props = {
-  count: number
-}
+  count: number;
+};
 
+// Latest full streams added to Ganymede, minus anything already shown above.
 const RecentlyArchived = ({ count }: Props) => {
-  const theme = useMantineTheme()
-  const isMobile = useMediaQuery(`(max-width: ${theme.breakpoints.sm})`);
+  const t = useTranslations("HomePage");
+  const tErr = useTranslations("LandingRecentlyArchivedComponent");
+  const showProcessing = useSettingsStore((state) => state.showProcessingVideosInRecentlyArchived);
 
-  const showProcessingVideosInRecentlyArchived = useSettingsStore((state) => state.showProcessingVideosInRecentlyArchived);
+  const { data, isPending, isError } = useFetchVideosFilter({
+    limit: count * 2,
+    offset: 0,
+    types: FULL_STREAM_TYPES,
+    statuses: showProcessing ? undefined : [ArchiveStatus.Completed],
+    sort_by: VideoSortBy.Created,
+    order: VideoOrder.Desc,
+  });
 
-  const { data, isPending, isError } = useFetchVideosFilter({ limit: count, offset: 0, statuses: showProcessingVideosInRecentlyArchived ? undefined : [ArchiveStatus.Completed] })
+  const continueIds = useCachedContinueWatchingIds();
+  const { videos: thisWeek } = useThisWeekVideos();
 
-  const t = useTranslations("LandingRecentlyArchivedComponent")
+  const videos = useMemo(() => {
+    const shown = new Set([...continueIds, ...thisWeek.map((v) => v.id)]);
+    return (data?.data ?? []).filter((v) => !shown.has(v.id)).slice(0, count);
+  }, [data, continueIds, thisWeek, count]);
 
-  if (isPending) return (<div></div>)
-  if (isError) return <div>{t('error')}</div>
+  if (isPending) return null;
+  if (isError) return <Text c="red">{tErr("error")}</Text>;
+  if (videos.length === 0) return null;
 
   return (
-    <div>
-      {isMobile ? (
-        <Carousel
-          slideSize={{ base: '100%', sm: '50%' }}
-          slideGap={{ base: rem(4), sm: 'xl' }}
-          controlSize={40}
-          withIndicators
-          emblaOptions={{
-            align: 'start',
-            slidesToScroll: isMobile ? 1 : 2
-          }}
-        >
-          {data.data && data.data.map((item) => (
-            <Carousel.Slide key={item.id}>
-              <VideoCard video={item} showProgress={true} showChannel={true} showMenu={true} />
-            </Carousel.Slide>
-          ))}
-        </Carousel>
-      ) : (
-        <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="xs" verticalSpacing="xs">
-          {data.data && data.data.map((item) => (
-            <VideoCard key={item.id} video={item} showProgress={true} showChannel={true} showMenu={true} />
-          ))}
-        </SimpleGrid>
-      )}
-    </div>
+    <HomeSection title={t("recentlyArchived")} seeAllHref="/videos?sort=created">
+      <VideoRow
+        items={videos.map((video) => ({
+          key: video.id,
+          node: <VideoCard video={video} showProgress showChannel showMenu />,
+        }))}
+      />
+    </HomeSection>
   );
-}
+};
 
 export default RecentlyArchived;

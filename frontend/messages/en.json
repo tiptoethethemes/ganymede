@@ -11,7 +11,20 @@
   },
   "HomePage": {
     "continueWatching": "Continue Watching",
-    "recentlyArchived": "Recently Archived"
+    "recentlyArchived": "Recently Archived",
+    "seeAll": "See all",
+    "resumeEyebrow": "Pick up where you left off",
+    "resumeButton": "Resume at {time}",
+    "timeLeft": "{time} left",
+    "markWatched": "Mark as watched",
+    "removeFromContinueWatching": "Remove from Continue Watching",
+    "markedWatched": "Marked as watched",
+    "removedFromContinueWatching": "Removed from Continue Watching",
+    "actionError": "Something went wrong, please try again",
+    "liveBadge": "Live",
+    "recordingFor": "Recording for {time}",
+    "thisWeek": "New This Week",
+    "thisWeekError": "Error loading this week's videos"
   },
   "VideosPage": {
     "pageTitle": "Videos",
