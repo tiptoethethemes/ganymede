@@ -242,6 +242,120 @@ export function HoldToSpeed({ playerRef, rate = 2 }: { playerRef: MediaRef; rate
 }
 
 // ---------------------------------------------------------------------------
+// Touch controls auto-hide
+
+const IDLE_HIDE_MS = 3000;
+const IDLE_CHECK_MS = 500;
+const CONTROL_SURFACES = '.video-controls-content';
+
+/**
+ * On iPhone the player's own idle timer can get pinned (a seek/volume slider
+ * that never sees its pointer released, a control that keeps focus), so the
+ * controls never fade. After a few idle seconds of playback this releases
+ * what's pinning them, asks the player to hide, and if they still won't go,
+ * hides them itself until the next touch. `panelOpen` also marks the player
+ * so the top toolbar steps aside for the go-to-time and sleep panels.
+ */
+export function TouchControlsAutoHide({
+  playerRef,
+  panelOpen,
+  hideControls,
+}: {
+  playerRef: MediaRef;
+  panelOpen: boolean;
+  hideControls?: () => void;
+}) {
+  const anchorRef = useRef<HTMLSpanElement>(null);
+  const panelOpenRef = useRef(panelOpen);
+  const hideRef = useRef(hideControls);
+
+  useEffect(() => {
+    hideRef.current = hideControls;
+  }, [hideControls]);
+
+  useEffect(() => {
+    panelOpenRef.current = panelOpen;
+    const surface = anchorRef.current?.closest<HTMLElement>('.video-skin');
+    if (!surface) return;
+    if (panelOpen) surface.setAttribute('data-panel-open', '');
+    else surface.removeAttribute('data-panel-open');
+  }, [panelOpen]);
+
+  useEffect(() => {
+    const surface = anchorRef.current?.closest<HTMLElement>('.video-skin');
+    if (!surface || !window.matchMedia?.('(pointer: coarse)').matches) return;
+
+    let lastInteraction = Date.now();
+    let touching = 0;
+    let nudged = false;
+
+    const wake = () => {
+      lastInteraction = Date.now();
+      nudged = false;
+      surface.removeAttribute('data-controls-idle');
+    };
+    const onDown = () => {
+      touching++;
+      wake();
+    };
+    const onUp = () => {
+      touching = Math.max(0, touching - 1);
+      lastInteraction = Date.now();
+    };
+
+    const releasePins = () => {
+      // A slider ends its press (and its hold on the controls) on lostpointercapture.
+      surface.querySelectorAll<HTMLElement>('.media-slider').forEach((slider) => {
+        slider.dispatchEvent(new PointerEvent('lostpointercapture', { bubbles: true, pointerType: 'touch' }));
+      });
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && surface.contains(focused) && !focused.matches('input, textarea')) {
+        focused.blur();
+      }
+    };
+
+    const check = () => {
+      const media = playerRef.current;
+      const visible = !!surface.querySelector(`${CONTROL_SURFACES}[data-visible]`);
+      if (!visible) {
+        surface.removeAttribute('data-controls-idle');
+        nudged = false;
+        return;
+      }
+      if (!media || media.paused || media.ended) return;
+      // Missed pointerups shouldn't block hiding forever.
+      if (touching > 0 && Date.now() - lastInteraction < 10000) return;
+      if (panelOpenRef.current) return;
+      if (surface.querySelector('[aria-expanded="true"]')) return;
+      if (Date.now() - lastInteraction < IDLE_HIDE_MS) return;
+      if (!nudged) {
+        nudged = true;
+        releasePins();
+        hideRef.current?.();
+        return;
+      }
+      surface.setAttribute('data-controls-idle', '');
+    };
+
+    surface.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onUp, true);
+    surface.addEventListener('keydown', wake, true);
+    const timer = setInterval(check, IDLE_CHECK_MS);
+    return () => {
+      clearInterval(timer);
+      surface.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onUp, true);
+      surface.removeEventListener('keydown', wake, true);
+      surface.removeAttribute('data-controls-idle');
+    };
+  }, [playerRef]);
+
+  return <span ref={anchorRef} hidden />;
+}
+
+// ---------------------------------------------------------------------------
 // Sleep timer
 
 export type SleepTimer =

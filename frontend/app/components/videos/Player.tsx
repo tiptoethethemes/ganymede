@@ -21,7 +21,7 @@ import { ButtonTooltip } from '@/components/videojs/ui/button-tooltip';
 import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import { mediaSrc } from '@/app/util/util';
 import { useAudioOnlyAvailable, useDetectedBreaks, useDetectedIntroStart } from '@/app/hooks/useDetectedIntro';
-import { AudioOnlyButton, AudioOnlyOverlay, HoldToSpeed, isSleepFading, SkipBreakButton, SleepTimerButton, SleepTimerPanel, useMediaSession, useSleepTimer } from './PlayerExtras';
+import { AudioOnlyButton, AudioOnlyOverlay, HoldToSpeed, isSleepFading, TouchControlsAutoHide, SkipBreakButton, SleepTimerButton, SleepTimerPanel, useMediaSession, useSleepTimer } from './PlayerExtras';
 import type { SleepTimer } from './PlayerExtras';
 import { extractVideoNoteTimestamps } from '@/app/util/videoNotes';
 import { PlaybackStatus, useFetchPlaybackForVideo, useSetPlaybackProgressForVideo, useStartPlaybackForVideo, useUpdatePlaybackProgressForVideo } from '@/app/hooks/usePlayback';
@@ -246,6 +246,22 @@ const SkipIntroButton = ({ playerRef, detectedStart }: { playerRef: RefObject<HT
       <IconPlayerSkipForward size={16} />
     </button>
   );
+};
+
+type ControlsToggle = (forceShow?: boolean) => boolean;
+const selectToggleControls = (state: unknown): ControlsToggle | undefined =>
+  (state as { toggleControls?: ControlsToggle }).toggleControls;
+
+const VodControlsAutoHide = ({ playerRef, panelOpen }: { playerRef: RefObject<HTMLVideoElement | null>; panelOpen: boolean }) => {
+  const toggleControls = useVodPlayer(selectToggleControls);
+  const hide = useCallback(() => { toggleControls?.(false); }, [toggleControls]);
+  return <TouchControlsAutoHide playerRef={playerRef} panelOpen={panelOpen} hideControls={hide} />;
+};
+
+const LiveControlsAutoHide = ({ playerRef }: { playerRef: RefObject<HTMLVideoElement | null> }) => {
+  const toggleControls = useLivePlayer(selectToggleControls);
+  const hide = useCallback(() => { toggleControls?.(false); }, [toggleControls]);
+  return <TouchControlsAutoHide playerRef={playerRef} panelOpen={false} hideControls={hide} />;
 };
 
 const PlayerCustomControls = ({ showChatControl, onGoToTime, extra }: { showChatControl: boolean; onGoToTime?: () => void; extra?: ReactNode }) => {
@@ -647,14 +663,15 @@ const VideoPlayer = ({ video, ref }: Params) => {
           <I18nProvider locale={locale}>
             <LiveVideoSkin
               className={
-                videoTheaterMode
+                `${videoTheaterMode
                   ? classes.mediaPlayerTheaterMode
-                  : classes.mediaPlayer
+                  : classes.mediaPlayer} ${classes.controlsHost}`
               }
               style={skinStyle}
               customControls={<PlayerCustomControls showChatControl={false} />}
             >
               <HlsJsVideo {...mediaProps} />
+              <LiveControlsAutoHide playerRef={player} />
             </LiveVideoSkin>
             {showAbsoluteTime && <LiveAbsoluteTimeDisplay startedAt={startedAt} />}
             <LiveCatchUpSpeedReset />
@@ -665,9 +682,9 @@ const VideoPlayer = ({ video, ref }: Params) => {
           <I18nProvider locale={locale}>
             <VideoSkin
               className={
-                videoTheaterMode
+                `${videoTheaterMode
                   ? classes.mediaPlayerTheaterMode
-                  : classes.mediaPlayer
+                  : classes.mediaPlayer} ${classes.controlsHost}`
               }
               style={skinStyle}
               bookmarks={noteBookmarks}
@@ -723,6 +740,7 @@ const VideoPlayer = ({ video, ref }: Params) => {
               <SkipIntroButton playerRef={player} detectedStart={introStart} />
               <SkipBreakButton playerRef={player} breaks={breaks} />
               <HoldToSpeed playerRef={player} />
+              <VodControlsAutoHide playerRef={player} panelOpen={goToTimeOpen || sleepTimerOpen} />
               {goToTimeOpen && <GoToTimePanel playerRef={player} onClose={closeGoToTime} />}
               {sleepTimerOpen && (
                 <SleepTimerPanel

@@ -99,7 +99,8 @@
   top: 12px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 30;
+  /* Above the control bar (z-index 30), which is later in the DOM. */
+  z-index: 40;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -145,4 +146,26 @@
 
 .goToTimeCancel {
   background: transparent;
+}
+
+/* Touch fallback when the player's own idle hide is stuck (see TouchControlsAutoHide). */
+.controlsHost[data-controls-idle] :global(.video-controls-content),
+.controlsHost[data-controls-idle] :global(.video-controls-center),
+.controlsHost[data-controls-idle] :global(.media-title) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.controlsHost[data-controls-idle] :global(.video-controls-backdrop) {
+  opacity: 0;
+}
+
+/* On narrow players the toolbar sits at the top, under the go-to-time and sleep panels. */
+@container media-root (width < 32rem) {
+  .controlsHost[data-panel-open] :global(.video-controls-secondary),
+  .controlsHost[data-panel-open] :global(.video-controls-center),
+  .controlsHost[data-panel-open] :global(.media-title) {
+    visibility: hidden;
+    pointer-events: none;
+  }
 }
